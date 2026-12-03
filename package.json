@@ -1,0 +1,37 @@
+{
+  "name": "prisma-household-rls",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Per-household Postgres row-level security for Prisma: a reference implementation.",
+  "license": "MIT",
+  "type": "module",
+  "engines": { "node": ">=22.12" },
+  "scripts": {
+    "postinstall": "prisma generate",
+    "typecheck": "tsc --noEmit",
+    "lint": "eslint .",
+    "rls:generate": "tsx scripts/rls-generate-sql.ts",
+    "rls:check": "tsx scripts/rls-generate-sql.ts --check",
+    "rls:lint": "tsx scripts/rls-lint.ts",
+    "migrations:manifest": "tsx scripts/applied-migrations-manifest.ts",
+    "test:db": "vitest run",
+    "test": "npm run typecheck && npm run lint && npm run rls:lint && npm run rls:check && npm run migrations:manifest && vitest run"
+  },
+  "dependencies": {
+    "@prisma/adapter-pg": "7.10.0",
+    "@prisma/client": "7.10.0",
+    "pg": "8.19.0"
+  },
+  "devDependencies": {
+    "@prisma/get-dmmf": "7.10.0",
+    "@types/node": "22.19.0",
+    "@types/pg": "8.16.0",
+    "@typescript-eslint/parser": "8.54.0",
+    "dotenv": "17.4.2",
+    "eslint": "9.39.2",
+    "prisma": "7.10.0",
+    "tsx": "4.23.15",
+    "typescript": "5.9.3",
+    "vitest": "4.1.11"
+  }
+}

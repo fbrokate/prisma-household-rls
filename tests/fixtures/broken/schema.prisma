@@ -1,0 +1,196 @@
+// DELIBERATELY BROKEN. The real schema plus one model nobody classified. The lint must go RED on
+// this file, naming the model; tests/rls-lint.test.ts asserts it does.
+
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum AccountOwnership {
+  JOINT
+  INDIVIDUAL
+}
+
+enum KeyStatus {
+  ACTIVE
+  RETIRED
+}
+
+/// household-root: the tenant itself. Deleting it reaps every row the tenant owns.
+model Household {
+  id             String               @id @default(cuid())
+  name           String
+  createdAt      DateTime             @default(now())
+  users          User[]
+  accounts       Account[]
+  categories     Category[]
+  goals          Goal[]
+  passwordResets PasswordResetToken[]
+}
+
+/// custom: own row by user id, or same household. `householdId` is nullable and SetNull,
+/// because an erased person's row survives as an anonymised stub for the audit trail.
+model User {
+  id                  String               @id @default(cuid())
+  email               String               @unique
+  name                String?
+  hashedPassword      String
+  failedLoginAttempts Int                  @default(0)
+  lockedUntil         DateTime?
+  anonymizedAt        DateTime?
+  householdId         String?
+  household           Household?           @relation(fields: [householdId], references: [id], onDelete: SetNull)
+  accounts            Account[]
+  goals               Goal[]
+  passwordResets      PasswordResetToken[]
+
+  @@index([householdId])
+}
+
+/// deny-all: credential material no session may read. `householdId` is here for the
+/// erasure cascade and for nothing else (lint rule R2a).
+model PasswordResetToken {
+  id          String    @id @default(cuid())
+  tokenHash   String    @unique
+  userId      String
+  householdId String
+  expiresAt   DateTime
+  usedAt      DateTime?
+  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  household   Household @relation(fields: [householdId], references: [id], onDelete: Cascade)
+
+  @@index([householdId])
+  @@index([userId])
+}
+
+/// household: a direct, non-null `householdId`. `ownerUserId` is the nullable
+/// cross-cutting FK: SetNull, and held inside the household by a trigger.
+model Account {
+  id           String           @id @default(cuid())
+  householdId  String           @default(dbgenerated("app_rls.hh()"))
+  name         String
+  ownership    AccountOwnership @default(JOINT)
+  ownerUserId  String?
+  currencyCode String
+  household    Household        @relation(fields: [householdId], references: [id], onDelete: Cascade)
+  ownerUser    User?            @relation(fields: [ownerUserId], references: [id], onDelete: SetNull)
+  currency     Currency         @relation(fields: [currencyCode], references: [code])
+  transactions Transaction[]
+
+  @@unique([id, householdId]) // the target of each child's composite FK
+  @@index([householdId, name])
+  @@index([ownerUserId])
+}
+
+/// household, with a reference to itself.
+model Category {
+  id           String             @id @default(cuid())
+  householdId  String             @default(dbgenerated("app_rls.hh()"))
+  name         String
+  parentId     String?
+  household    Household          @relation(fields: [householdId], references: [id], onDelete: Cascade)
+  parent       Category?          @relation("CategoryTree", fields: [parentId], references: [id], onDelete: SetNull)
+  children     Category[]         @relation("CategoryTree")
+  transactions Transaction[]
+  splits       TransactionSplit[]
+
+  @@index([householdId, name])
+  @@index([parentId])
+}
+
+/// household-child: reaches its household through Account. `householdId` is denormalised
+/// and the composite FK makes disagreeing with the parent impossible.
+model Transaction {
+  id          String             @id @default(cuid())
+  accountId   String
+  householdId String             @default(dbgenerated("app_rls.hh()"))
+  categoryId  String?
+  date        DateTime
+  amount      Decimal            @db.Decimal(12, 2)
+  payee       String?
+  account     Account            @relation(fields: [accountId, householdId], references: [id, householdId], onDelete: Cascade, onUpdate: Restrict)
+  category    Category?          @relation(fields: [categoryId], references: [id], onDelete: SetNull)
+  splits      TransactionSplit[]
+
+  @@unique([id, householdId])
+  @@index([householdId, date])
+  @@index([accountId])
+  @@index([categoryId])
+}
+
+/// household-child of a household-child: the chain is composite at every step.
+model TransactionSplit {
+  id            String      @id @default(cuid())
+  transactionId String
+  householdId   String      @default(dbgenerated("app_rls.hh()"))
+  categoryId    String?
+  amount        Decimal     @db.Decimal(12, 2)
+  transaction   Transaction @relation(fields: [transactionId, householdId], references: [id, householdId], onDelete: Cascade, onUpdate: Restrict)
+  category      Category?   @relation(fields: [categoryId], references: [id], onDelete: SetNull)
+
+  @@index([householdId])
+  @@index([transactionId])
+  @@index([categoryId])
+}
+
+/// household, added AFTER the first policies shipped. Its policy block, its trigger and
+/// its privilege revoke live in its own migration (prisma/migrations/20260201000000_add_goal).
+model Goal {
+  id          String    @id @default(cuid())
+  householdId String    @default(dbgenerated("app_rls.hh()"))
+  name        String
+  target      Decimal   @db.Decimal(12, 2)
+  ownerUserId String?
+  household   Household @relation(fields: [householdId], references: [id], onDelete: Cascade)
+  ownerUser   User?     @relation(fields: [ownerUserId], references: [id], onDelete: SetNull)
+
+  @@index([householdId])
+  @@index([ownerUserId])
+}
+
+/// household, but NOT reached by the cascade: destroying a key is an act that must be
+/// attested, so erasure does it explicitly. The one entry in CASCADE_EXCEPTIONS.
+model HouseholdKey {
+  id          String    @id @default(cuid())
+  householdId String    @default(dbgenerated("app_rls.hh()"))
+  version     Int
+  wrappedKey  Bytes
+  status      KeyStatus @default(ACTIVE)
+
+  @@unique([householdId, version])
+}
+
+/// global: the shared lookup table. Referenced BY household rows, never a child of one,
+/// so it carries no household and erasure never touches it.
+model Currency {
+  code      String    @id
+  name      String
+  usdRate   Decimal   @db.Decimal(18, 8)
+  updatedAt DateTime  @updatedAt
+  accounts  Account[]
+}
+
+/// custom: append-only. `householdId` is nullable (an event can precede a household) and
+/// has no FK, because the attestation outlives the household it attests.
+model AuditLog {
+  id          String   @id @default(cuid())
+  householdId String?
+  action      String
+  metadata    Json?
+  createdAt   DateTime @default(now())
+
+  @@index([householdId])
+}
+
+/// A household table that ships with no registry entry, so no policy would ever be written.
+model Receipt {
+  id          String @id @default(cuid())
+  householdId String
+  total       Int
+
+  @@index([householdId])
+}

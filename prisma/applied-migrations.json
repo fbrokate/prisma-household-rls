@@ -1,0 +1,15 @@
+{
+  "note": "APPEND-ONLY. sha256 of every checked-in file under prisma/migrations/. An applied migration is immutable: Prisma checksums nothing on `migrate deploy`, so a rewrite of history is otherwise silent forever. New migration -> `npm run migrations:manifest -- --append` in the same commit. Never edit or delete an existing entry.",
+  "files": {
+    "20260101000000_init/migration.sql": "8b7458df04f793f474d04376f2301d940420bc3b9631c52b6ef94d06aeef06d2",
+    "20260101010000_rls_foundation/migration.sql": "da5e708b3d1b28f31c7e5c5c421c76e81f17dc261a7147618b29f53fe68a47f7",
+    "20260101020000_rls_policies/migration.sql": "440661c5b1b18f65605ad44d669043bd701bcdc3cbe0591bece404f70311bc55",
+    "20260101030000_same_household_triggers/migration.sql": "122c4400321349c685b66596df7e382e6c3a776f1fc9ec479bcdfb9cbd673061",
+    "20260101040000_app_private_functions/migration.sql": "5cf30411a6c1bcb2c04e3498a6bf882d0e94e0e6e1285dc6077fa1a8728902ea",
+    "20260101050000_credential_revoke/migration.sql": "257fae33d7ec55aebdcc0ce0b35f83ba34758c965161df4cd6a27552dced94ec",
+    "20260101060000_rls_strict/migration.sql": "69658d5f5f7650150d4bf37754fb4c1603332e9d7f95d0c17b2e552c2ad7d902",
+    "20260201000000_add_goal/migration.sql": "96e9baa06092e0d140cd614300a65116d49d6c1ff0923496805f532a6e81ed33",
+    "20260301000000_drop_tag/migration.sql": "70b23e63453dde3d150ecf345d2106990a938dd47423126e5ecb59fd5eb88d80",
+    "migration_lock.toml": "99836963713b4f5b269ad49af0ed3d7b0b2e336115c2f92dc9ac683d139d0900"
+  }
+}

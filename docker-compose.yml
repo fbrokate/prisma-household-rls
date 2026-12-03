@@ -1,0 +1,23 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      # The owner. A container's POSTGRES_USER is a superuser, so it bypasses RLS.
+      # On a managed Postgres the owner must be given BYPASSRLS explicitly (README, "Roles").
+      POSTGRES_USER: app_owner
+      POSTGRES_PASSWORD: owner_local_only
+      POSTGRES_DB: household_rls
+    ports:
+      - "127.0.0.1:${RLS_PG_PORT:-54329}:5432"
+    healthcheck:
+      # Over TCP: while the image runs its init scripts it answers on the socket only.
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U app_owner -d household_rls"]
+      interval: 1s
+      timeout: 3s
+      retries: 30
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./docker/postgres-init:/docker-entrypoint-initdb.d:ro
+
+volumes:
+  pgdata:
